@@ -231,9 +231,14 @@ public struct MacOSSystemEnvironment: SystemEnvironment {
 
     public func checkFullDiskAccess(userHome: String) -> FullDiskAccessStatus {
         let probes = [
+            "\(userHome)/Library/Containers/com.tencent.xinWeChat/Data",
+            "\(userHome)/Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat",
+            "/Library/Application Support/com.apple.TCC/TCC.db",
             "\(userHome)/Library/Application Support/com.apple.TCC/TCC.db",
             "\(userHome)/Library/Safari/Bookmarks.plist",
             "\(userHome)/Library/Safari/CloudTabs.db",
+            "\(userHome)/Library/Mail",
+            "\(userHome)/Library/Messages",
         ]
 
         var sawDenied = false
