@@ -1,8 +1,9 @@
 #!/bin/bash
 # 一键编译并打包成可直接双击运行或拖入 /Applications 的 MacPrivacyClean.app（无需 Apple 开发者账号）。
 # 用法：
-#   ./MacPrivacyCleanApp/scripts/build-app.sh            # 打包到 MacPrivacyCleanApp/dist/MacPrivacyClean.app
-#   ./MacPrivacyCleanApp/scripts/build-app.sh --install  # 打包并安装到 /Applications/MacPrivacyClean.app
+#   ./MacPrivacyCleanApp/scripts/build-app.sh                      # 本机架构打包到 dist/MacPrivacyClean.app
+#   ./MacPrivacyCleanApp/scripts/build-app.sh --install            # 打包并安装到 /Applications/MacPrivacyClean.app
+#   ./MacPrivacyCleanApp/scripts/build-app.sh --universal --package-dist --version 1.0.0
 #   SIGN_IDENTITY="My Local Cert" ./MacPrivacyCleanApp/scripts/build-app.sh --install
 set -euo pipefail
 
@@ -12,16 +13,44 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 INSTALL_TO_APPLICATIONS=0
-for arg in "$@"; do
-    case "$arg" in
-        --install) INSTALL_TO_APPLICATIONS=1 ;;
+UNIVERSAL=0
+SKIP_TESTS=0
+PACKAGE_DIST=0
+APP_VERSION="1.0.0"
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --install) INSTALL_TO_APPLICATIONS=1; shift ;;
+        --universal) UNIVERSAL=1; shift ;;
+        --skip-tests) SKIP_TESTS=1; shift ;;
+        --package-dist) PACKAGE_DIST=1; shift ;;
+        --version)
+            if [ "$#" -lt 2 ]; then
+                echo "错误：--version 缺少版本号参数。" >&2
+                exit 2
+            fi
+            APP_VERSION="${2#v}"
+            shift 2
+            ;;
         -h|--help)
-            echo "用法：$0 [--install]"
-            echo "环境变量：SIGN_IDENTITY（默认 '-' 即本地 Ad-hoc 签名；可传入钥匙串中的自签名证书名以持久化权限）"
+            cat <<'HELP'
+用法：build-app.sh [选项]
+
+选项：
+  --install        打包完成后复制到 /Applications/MacPrivacyClean.app
+  --universal      构建 Apple Silicon (arm64) + Intel (x86_64) 通用二进制
+  --skip-tests     跳过 swift test（适合 CI 中已单独执行测试时）
+  --package-dist   额外生成 dist/MacPrivacyClean.zip 与 dist/MacPrivacyClean.dmg
+  --version VER    指定写入 Info.plist 的版本号（默认 1.0.0）
+  -h, --help       显示帮助
+
+环境变量：
+  SIGN_IDENTITY    代码签名证书名，默认 '-'（本地 Ad-hoc 签名）
+HELP
             exit 0
             ;;
         *)
-            echo "错误：未知参数 $arg" >&2
+            echo "错误：未知参数 $1" >&2
             exit 2
             ;;
     esac
@@ -36,14 +65,24 @@ CONTENTS_DIR="$BUNDLE_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
-APP_VERSION="1.0.0"
 
-echo "==> [1/5] 运行核心引擎单元测试…"
-swift test --package-path "$PKG_DIR"
+if [ "$SKIP_TESTS" -eq 0 ]; then
+    echo "==> [1/5] 运行核心引擎单元测试…"
+    swift test --package-path "$PKG_DIR"
+else
+    echo "==> [1/5] 跳过单元测试（--skip-tests）"
+fi
 
-echo "==> [2/5] 编译 Release 二进制…"
-swift build --package-path "$PKG_DIR" -c release
-BIN_DIR="$(swift build --package-path "$PKG_DIR" -c release --show-bin-path)"
+BUILD_ARGS=(--package-path "$PKG_DIR" -c release)
+if [ "$UNIVERSAL" -eq 1 ]; then
+    echo "==> [2/5] 编译 Universal Release 二进制（arm64 + x86_64）…"
+    BUILD_ARGS+=(--arch arm64 --arch x86_64)
+else
+    echo "==> [2/5] 编译本机架构 Release 二进制…"
+fi
+
+swift build "${BUILD_ARGS[@]}"
+BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 EXECUTABLE="$BIN_DIR/MacPrivacyCleanApp"
 
 if [ ! -x "$EXECUTABLE" ]; then
@@ -51,7 +90,7 @@ if [ ! -x "$EXECUTABLE" ]; then
     exit 1
 fi
 
-echo "==> [3/5] 组装 ${APP_NAME}.app 目录结构…"
+echo "==> [3/5] 组装 ${APP_NAME}.app 目录结构（版本 ${APP_VERSION}）…"
 rm -rf "$BUNDLE_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$EXECUTABLE" "$MACOS_DIR/MacPrivacyCleanApp"
@@ -81,7 +120,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>
     <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${GITHUB_RUN_NUMBER:-1}</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
@@ -155,6 +194,30 @@ fi
 
 echo "==> [5/5] 对应用进行本地签名（SIGN_IDENTITY=${SIGN_IDENTITY}）…"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+codesign --verify --deep --strict "$BUNDLE_DIR"
+file "$MACOS_DIR/MacPrivacyCleanApp"
+
+if [ "$PACKAGE_DIST" -eq 1 ]; then
+    ZIP_PATH="$DIST_DIR/${APP_NAME}.zip"
+    DMG_PATH="$DIST_DIR/${APP_NAME}.dmg"
+    DMG_STAGE="$(mktemp -d)"
+
+    echo "==> 打包分发压缩包与镜像…"
+    rm -f "$ZIP_PATH" "$DMG_PATH"
+    ditto -c -k --sequesterRsrc --keepParent "$BUNDLE_DIR" "$ZIP_PATH"
+
+    cp -R "$BUNDLE_DIR" "$DMG_STAGE/"
+    ln -s /Applications "$DMG_STAGE/Applications"
+    hdiutil create \
+        -volname "$APP_NAME" \
+        -srcfolder "$DMG_STAGE" \
+        -ov -format UDZO \
+        "$DMG_PATH"
+    rm -rf "$DMG_STAGE"
+
+    echo "✅ 已生成：$ZIP_PATH"
+    echo "✅ 已生成：$DMG_PATH"
+fi
 
 echo ""
 echo "✅ 打包完成：$BUNDLE_DIR"
