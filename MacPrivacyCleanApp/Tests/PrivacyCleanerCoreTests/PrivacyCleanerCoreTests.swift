@@ -192,6 +192,42 @@ final class PrivacyCleanerCoreTests: XCTestCase {
         XCTAssertEqual(summary.outcomes.first?.remainingProcesses, [stubbornProcess])
         XCTAssertTrue(PosixInspect.entryExists(atPath: firefoxDir))
     }
+
+    func testDryRunDeletesNothingAndLogsTargets() async throws {
+        let wechatContainer = "\(fakeHome!)/Library/Containers/com.tencent.xinWeChat"
+        let chromeDefault = "\(fakeHome!)/Library/Application Support/Google/Chrome/Default"
+        try FileManager.default.createDirectory(atPath: wechatContainer, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: chromeDefault, withIntermediateDirectories: true)
+        try "chat".write(toFile: "\(wechatContainer)/msg.db", atomically: true, encoding: .utf8)
+        try "{}".write(toFile: "\(chromeDefault)/Bookmarks", atomically: true, encoding: .utf8)
+        try "c".write(toFile: "\(chromeDefault)/Cookies", atomically: true, encoding: .utf8)
+
+        let engine = PrivacyCleanerEngine(environment: MockSystemEnvironment(fakeHome: fakeHome))
+        let summary = try await engine.clean(
+            options: CleanOptions(selectedApps: [.wechat, .chrome], quitTimeoutSeconds: 1, dryRun: true)
+        )
+
+        XCTAssertEqual(summary.totalFailedItems, 0)
+        XCTAssertTrue(PosixInspect.entryExists(atPath: "\(wechatContainer)/msg.db"))
+        XCTAssertTrue(PosixInspect.entryExists(atPath: "\(chromeDefault)/Cookies"))
+        XCTAssertTrue(PosixInspect.entryExists(atPath: "\(chromeDefault)/Bookmarks"))
+        XCTAssertTrue(summary.logs.contains { $0.message.contains("[模拟] 将删除：\(wechatContainer)") })
+        XCTAssertFalse(summary.logs.contains { $0.message.contains("已删除") })
+    }
+
+    func testDryRunDoesNotWaitForRunningApp() async throws {
+        let firefoxDir = "\(fakeHome!)/Library/Application Support/Firefox"
+        try FileManager.default.createDirectory(atPath: firefoxDir, withIntermediateDirectories: true)
+        let mockEnv = MockSystemEnvironment(
+            fakeHome: fakeHome,
+            stubbornProcesses: [RunningProcessInfo(pid: 9999, name: "firefox")]
+        )
+        let summary = try await PrivacyCleanerEngine(environment: mockEnv).clean(
+            options: CleanOptions(selectedApps: [.firefox], quitTimeoutSeconds: 1, dryRun: true)
+        )
+        XCTAssertEqual(summary.totalFailedItems, 0)
+        XCTAssertTrue(PosixInspect.entryExists(atPath: firefoxDir))
+    }
 }
 
 private struct MockSystemEnvironment: SystemEnvironment {

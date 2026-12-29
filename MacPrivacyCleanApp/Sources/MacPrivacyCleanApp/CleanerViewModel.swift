@@ -18,6 +18,7 @@ final class CleanerViewModel: ObservableObject {
     @Published var showExecutionSheet: Bool = false
     @Published var liveLogs: [CleanLogEntry] = []
     @Published var lastSummary: CleanSummary?
+    @Published var isDryRunSession: Bool = false
 
     private let engine: PrivacyCleanerEngine
     private var hasInitializedSelection = false
@@ -114,6 +115,17 @@ final class CleanerViewModel: ObservableObject {
     func startConfirmedClean() {
         guard canStartClean else { return }
         showConfirmSheet = false
+        run(dry: false)
+    }
+
+    /// Simulated cleanup: validates and lists what would be deleted; changes nothing.
+    func startDryRun() {
+        guard canStartClean else { return }
+        run(dry: true)
+    }
+
+    private func run(dry: Bool) {
+        isDryRunSession = dry
         showExecutionSheet = true
         isCleaning = true
         liveLogs = []
@@ -124,7 +136,8 @@ final class CleanerViewModel: ObservableObject {
             .filter { selectedAppIDs.contains($0) }
         let options = CleanOptions(
             selectedApps: orderedSelected,
-            chromeBookmarkMode: chromeBookmarkMode
+            chromeBookmarkMode: chromeBookmarkMode,
+            dryRun: dry
         )
         let engineCopy = engine
 

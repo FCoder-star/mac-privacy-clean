@@ -78,3 +78,7 @@ MacPrivacyCleanApp/
 ## 后续扩展更多应用
 
 只需要在 `Sources/PrivacyCleanerCore/Models.swift` 的 `CleanableAppID` 中增加枚举项，并在 `Sources/PrivacyCleanerCore/BuiltinRules.swift` 中添加对应的 `AppCleanRule`（Bundle ID、进程名模式、`~/Library/` 相对路径列表），UI 和安全校验引擎会自动生效。
+
+## 模拟清理（Dry-Run）
+
+底部栏的“模拟清理（不删除）”会走完整流程（路径校验、Chrome 书签保留计划），但不会退出应用、不会删除任何文件、不会清 cfprefsd 缓存，只在日志里列出“[模拟] 将删除：路径”。确认无误后再点红色“清理所选应用…”。

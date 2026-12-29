@@ -5,15 +5,19 @@ public struct CleanOptions: Sendable {
     public let selectedApps: [CleanableAppID]
     public let chromeBookmarkMode: ChromeBookmarkMode
     public let quitTimeoutSeconds: Int
+    /// When true, nothing is quit or deleted; only the would-be actions are logged.
+    public let dryRun: Bool
 
     public init(
         selectedApps: [CleanableAppID],
         chromeBookmarkMode: ChromeBookmarkMode = .keep,
-        quitTimeoutSeconds: Int = 15
+        quitTimeoutSeconds: Int = 15,
+        dryRun: Bool = false
     ) {
         self.selectedApps = selectedApps
         self.chromeBookmarkMode = chromeBookmarkMode
         self.quitTimeoutSeconds = quitTimeoutSeconds
+        self.dryRun = dryRun
     }
 }
 
@@ -227,6 +231,62 @@ public struct PrivacyCleanerEngine: Sendable {
                     failedCount: 1
                 ), logs)
             }
+        }
+
+        if options.dryRun {
+            var targets = basePaths
+            var leafLinks = false
+            if chromeRootExists && options.chromeBookmarkMode == .keep,
+               let plan = try? ChromeBookmarkPlanner(userHome: userHome).buildPlan(basePaths: basePaths) {
+                targets = plan.plannedTargets
+                leafLinks = true
+                record(CleanLogEntry(
+                    appID: rule.id,
+                    level: .info,
+                    message: "[模拟] Chrome 保留模式：将保留 \(plan.keptItems.count) 项，Chrome 根目录内 \(plan.chromeRootPlannedCount) 个非书签子项将被清理。"
+                ))
+            }
+            if case .success(let procs) = environment.runningProcesses(matching: rule.processPattern),
+               !procs.isEmpty {
+                record(CleanLogEntry(
+                    appID: rule.id,
+                    level: .info,
+                    message: "[模拟] \(rule.displayName) 正在运行，真实清理时将先请求其优雅退出（模拟模式不会退出它）。"
+                ))
+            }
+            let allow = Set(targets)
+            var wouldDelete = 0
+            var failed = 0
+            for target in targets {
+                do {
+                    try validator.validate(target: target, allowlist: allow, allowLeafLink: leafLinks)
+                } catch {
+                    failed += 1
+                    record(CleanLogEntry(appID: rule.id, level: .error, message: "[模拟] \(error.localizedDescription)"))
+                    continue
+                }
+                guard PosixInspect.entryExists(atPath: target) else { continue }
+                wouldDelete += 1
+                let size = environment.measureSizeBytes(atPath: target) ?? 0
+                record(CleanLogEntry(
+                    appID: rule.id,
+                    level: .info,
+                    message: "[模拟] 将删除：\(target)（\(size) 字节）"
+                ))
+            }
+            record(CleanLogEntry(
+                appID: rule.id,
+                level: failed == 0 ? .success : .warning,
+                message: "[模拟] \(rule.displayName)：共 \(wouldDelete) 项将被删除（未做任何改动）。"
+            ))
+            return (AppCleanOutcome(
+                appID: rule.id,
+                displayName: rule.displayName,
+                state: failed == 0 ? .cleaned : .failed,
+                deletedCount: wouldDelete,
+                missingCount: 0,
+                failedCount: failed
+            ), logs)
         }
 
         // Gracefully quit the application if running; never force-kill.

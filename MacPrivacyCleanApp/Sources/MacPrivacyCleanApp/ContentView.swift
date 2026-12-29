@@ -200,6 +200,15 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
             }
 
+            Button {
+                viewModel.startDryRun()
+            } label: {
+                Label("模拟清理（不删除）", systemImage: "eye")
+                    .padding(.horizontal, 6)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!viewModel.canStartClean)
+
             Button(role: .destructive) {
                 viewModel.requestCleanConfirmation()
             } label: {

@@ -100,13 +100,15 @@ struct ExecutionSheetView: View {
                 if viewModel.isCleaning {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在执行本地隐私清理…")
+                    Text(viewModel.isDryRunSession ? "正在模拟清理（不会删除任何文件）…" : "正在执行本地隐私清理…")
                         .font(.title3.weight(.semibold))
                 } else if let summary = viewModel.lastSummary {
                     Image(systemName: summary.totalFailedItems == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.title2)
                         .foregroundStyle(summary.totalFailedItems == 0 ? .green : .orange)
-                    Text(summary.totalFailedItems == 0 ? "清理完成" : "清理结束（含部分失败项）")
+                    Text(viewModel.isDryRunSession
+                         ? (summary.totalFailedItems == 0 ? "模拟完成（未删除任何文件）" : "模拟结束（含检查失败项）")
+                         : (summary.totalFailedItems == 0 ? "清理完成" : "清理结束（含部分失败项）"))
                         .font(.title3.weight(.semibold))
                 } else {
                     Text("清理日志")
