@@ -1,0 +1,5 @@
+.DS_Store
+MacPrivacyCleanApp/.build/
+MacPrivacyCleanApp/.swiftpm/
+MacPrivacyCleanApp/dist/
+*.xcodeproj/xcuserdata/
