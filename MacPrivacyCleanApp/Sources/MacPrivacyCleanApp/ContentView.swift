@@ -12,7 +12,7 @@ struct ContentView: View {
             Divider()
             footerBar
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AppBackground())
         .onAppear {
             if viewModel.reports.isEmpty && !viewModel.isScanning {
                 viewModel.initialLoad()
@@ -29,9 +29,7 @@ struct ContentView: View {
     private var headerView: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.blue)
+                GlossyBadge(symbol: "shield.lefthalf.filled")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("macOS 本地隐私数据清理")
@@ -48,6 +46,7 @@ struct ContentView: View {
                 } label: {
                     Label(viewModel.isScanning ? "扫描中…" : "重新扫描", systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(GlassButtonStyle())
                 .disabled(viewModel.isScanning || viewModel.isCleaning)
             }
 
@@ -55,7 +54,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .glassBar()
     }
 
     @ViewBuilder
@@ -206,7 +205,7 @@ struct ContentView: View {
                 Label("模拟清理（不删除）", systemImage: "eye")
                     .padding(.horizontal, 6)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(GlassButtonStyle())
             .disabled(!viewModel.canStartClean)
 
             Button(role: .destructive) {
@@ -215,12 +214,11 @@ struct ContentView: View {
                 Label("清理所选应用…", systemImage: "trash.fill")
                     .padding(.horizontal, 6)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            .buttonStyle(GlossyButtonStyle(tint: .red))
             .disabled(!viewModel.canStartClean)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .glassBar()
     }
 }

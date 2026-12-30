@@ -89,18 +89,9 @@ struct AppCardView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(
-                    isSelected && canSelect
-                        ? Color.accentColor.opacity(0.6)
-                        : Color.secondary.opacity(0.2),
-                    lineWidth: isSelected && canSelect ? 1.5 : 1
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(16)
+        .glassCard(selected: isSelected && canSelect)
+        .animation(.easeOut(duration: 0.18), value: isSelected)
     }
 
     @ViewBuilder
@@ -110,6 +101,7 @@ struct AppCardView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 36, height: 36)
+                .shadow(color: .black.opacity(0.25), radius: 5, x: 0, y: 3)
         } else {
             Image(systemName: report.rule.fallbackSymbolName)
                 .font(.system(size: 22))
